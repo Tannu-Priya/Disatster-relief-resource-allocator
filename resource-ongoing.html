@@ -51,32 +51,78 @@
 
   <div class="container">
     <h2>Ongoing Resource Requests</h2>
+    <div style="display:flex; gap:10px; justify-content:center; margin-bottom:20px; flex-wrap:wrap;">
+      <button onclick="dispatchPriorityQueue()" style="background:#28a745; color:#fff; border:none; padding:10px 18px; border-radius:6px; cursor:pointer; font-weight:bold;">
+        Dispatch by PriorityQueue &amp; Greedy
+      </button>
+      <button onclick="undoLastDispatch()" style="background:#004085; color:#fff; border:none; padding:10px 18px; border-radius:6px; cursor:pointer; font-weight:bold;">
+        Undo Last Allocation
+      </button>
+      <a href="resources.html" style="background:#6c757d; color:#fff; text-decoration:none; padding:10px 18px; border-radius:6px; font-weight:bold;">
+        Back to Resources
+      </a>
+    </div>
+    <p id="actionStatus" style="text-align:center; font-weight:600; color:#004085;"></p>
     <div id="requestsContainer"></div>
   </div>
 
+  <script src="api-client.js"></script>
   <script>
-    const allRequests = JSON.parse(localStorage.getItem('resourceRequests') || '[]');
     const container = document.getElementById('requestsContainer');
+    const statusBox = document.getElementById('actionStatus');
 
-    if (allRequests.length === 0) {
-      container.innerHTML = '<p class="no-requests">No ongoing requests found.</p>';
-    } else {
-      allRequests.forEach(req => {
-        const item = document.createElement('div');
-        item.className = 'request-item';
-        item.innerHTML = `
-          <div><strong>Resource:</strong> ${req.resource}</div>
-          <div><strong>Name:</strong> ${req.name}</div>
-          <div><strong>ID Type:</strong> ${req.govtId}</div>
-          <div><strong>ID Number:</strong> ${req.idNumber}</div>
-          <div><strong>Date:</strong> ${req.date}</div>
-          <div><strong>Location:</strong> ${req.location}</div>
-          <div><strong>Amount:</strong> ${req.amount}</div>
-          <div><strong>Description:</strong> ${req.description}</div>
-        `;
-        container.appendChild(item);
-      });
+    async function loadRequests() {
+      try {
+        const allRequests = await ReliefApi.get('/api/allocations/requests');
+        container.innerHTML = '';
+
+        if (!allRequests || allRequests.length === 0) {
+          container.innerHTML = '<p class="no-requests">No ongoing requests found.</p>';
+          return;
+        }
+
+        allRequests.forEach(req => {
+          const item = document.createElement('div');
+          item.className = 'request-item';
+          item.innerHTML = `
+            <div><strong>Resource:</strong> ${req.resource}</div>
+            <div><strong>Name:</strong> ${req.name}</div>
+            <div><strong>ID Type:</strong> ${req.govtId}</div>
+            <div><strong>ID Number:</strong> ${req.idNumber}</div>
+            <div><strong>Date:</strong> ${req.date}</div>
+            <div><strong>Location:</strong> ${req.location}</div>
+            <div><strong>Requested / Allocated:</strong> ${req.amount} / ${req.allocatedAmount} (${req.status})</div>
+            <div><strong>Priority / Urgency:</strong> ${req.severity} (Score: ${req.urgencyScore})</div>
+            <div><strong>Description:</strong> ${req.description}</div>
+          `;
+          container.appendChild(item);
+        });
+      } catch (err) {
+        container.innerHTML = `<p class="no-requests">Failed to load requests from backend: ${err.message}</p>`;
+      }
     }
+
+    async function dispatchPriorityQueue() {
+      try {
+        const res = await ReliefApi.post('/api/allocations/priority-dispatch', {});
+        statusBox.textContent = `Processed ${res.processedRequests} request(s), allocated ${res.totalUnitsAllocated} unit(s). Pending: ${res.remainingPendingRequests}.`;
+        await loadRequests();
+      } catch (err) {
+        statusBox.textContent = err.message;
+      }
+    }
+
+    async function undoLastDispatch() {
+      try {
+        const reverted = await ReliefApi.post('/api/allocations/undo', {});
+        statusBox.textContent = `Reverted allocation #${reverted.id} (${reverted.allocatedUnits} units of ${reverted.resourceName} restored).`;
+        await loadRequests();
+      } catch (err) {
+        statusBox.textContent = err.message;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadRequests);
   </script>
 
 </body>

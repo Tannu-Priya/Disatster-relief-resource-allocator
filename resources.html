@@ -248,7 +248,7 @@
     </div>
   </header>
 
-  <section class="resource-section">
+  <section class="resource-section" id="resourceSection">
     <div class="resource-card">
       <div class="resource-content">
         <div class="resource-title">🏠 Emergency Shelter</div>
@@ -310,7 +310,17 @@
     <p>&copy; 2025 Helping Hand | All rights reserved</p>
   </footer>
 
+  <script src="api-client.js"></script>
   <script>
+    const resourceIcons = {
+      SHELTER: "🏠",
+      MEDICAL: "🍼",
+      WATER: "🚰",
+      FOOD: "🍱",
+      CLOTHING: "🧥",
+      OTHER: "📦"
+    };
+
     function toggleSidebar() {
       const sidebar = document.getElementById("mySidebar");
       sidebar.style.width = sidebar.style.width === "250px" ? "0" : "250px";
@@ -319,6 +329,41 @@
     function setResource(resourceName) {
       sessionStorage.setItem("selectedResource", resourceName);
     }
+
+    async function loadResourcesFromBackend() {
+      try {
+        const resources = await ReliefApi.get("/api/resources");
+        if (!Array.isArray(resources) || resources.length === 0) return;
+
+        const section = document.getElementById("resourceSection");
+        section.innerHTML = "";
+
+        resources.forEach(res => {
+          const icon = resourceIcons[res.category] || "📦";
+          const pct = Math.max(0, Math.min(100, res.availabilityPercentage));
+          const card = document.createElement("div");
+          card.className = "resource-card";
+          card.innerHTML = `
+            <div class="resource-content">
+              <div class="resource-title">${icon} ${res.name}</div>
+              <div class="resource-desc">${res.description} (${res.availableQuantity} / ${res.totalCapacity} ${res.unit} available &bull; Hub: ${res.locationHub})</div>
+              <div class="progress-bar-container">
+                <div class="progress-bar" style="width: ${pct}%;">${pct}%</div>
+              </div>
+            </div>
+            <div class="btn-group">
+              <a href="resource-request.html" class="request-btn" onclick="setResource('${res.name.replace(/'/g, "\\'")}')">Request</a>
+              <a href="resource-ongoing.html" class="ongoing-btn">View Ongoing Requests</a>
+            </div>
+          `;
+          section.appendChild(card);
+        });
+      } catch (err) {
+        console.warn("Could not fetch live resources from Spring Boot backend:", err.message);
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", loadResourcesFromBackend);
   </script>
 
 </body>

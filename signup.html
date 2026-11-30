@@ -165,18 +165,9 @@
   </div>
 
   <!-- Scripts -->
+  <script src="api-client.js"></script>
   <script>
-    const predefinedUser = {
-      firstName: "Piyush",
-      lastName: "Kumar",
-      email: "disasterrelief@gmail.com",
-      password: "7391@Piyush12"
-    };
-    localStorage.setItem("user", JSON.stringify(predefinedUser));
-  </script>
-
-  <script>
-    document.getElementById("signupForm").addEventListener("submit", function(e) {
+    document.getElementById("signupForm").addEventListener("submit", async function(e) {
       e.preventDefault();
 
       const user = {
@@ -186,13 +177,21 @@
         password: document.getElementById("signupPassword").value
       };
 
-      localStorage.setItem("user", JSON.stringify(user));
-      sessionStorage.setItem("sessionLoggedIn", "true");
-      document.getElementById("signupMessage").textContent = "Account created successfully!";
-      
-      setTimeout(() => {
-        window.location.href = "index.html";
-      }, 1000);
+      const msgEl = document.getElementById("signupMessage");
+      try {
+        const res = await ReliefApi.post("/api/auth/register", user);
+        sessionStorage.setItem("sessionLoggedIn", "true");
+        sessionStorage.setItem("currentUser", JSON.stringify(res));
+        msgEl.style.color = "green";
+        msgEl.textContent = res.message || "Account created successfully!";
+
+        setTimeout(() => {
+          window.location.href = "index.html";
+        }, 800);
+      } catch (err) {
+        msgEl.style.color = "red";
+        msgEl.textContent = err.message;
+      }
     });
 
     function toggleSidebar() {

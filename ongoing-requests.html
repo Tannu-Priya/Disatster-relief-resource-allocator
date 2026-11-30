@@ -70,30 +70,42 @@
     <p>&copy; 2025 Helping Hand | All rights reserved</p>
   </footer>
 
+  <script src="api-client.js"></script>
   <script>
-    const allRequests = JSON.parse(localStorage.getItem("submittedRequests") || "[]");
     const requestList = document.getElementById("request-list");
 
-    if (allRequests.length === 0) {
-      requestList.innerHTML = `<p>No ongoing requests found.</p>`;
-    } else {
-      allRequests.slice().reverse().forEach((req, index) => {
-        const card = document.createElement("div");
-        card.className = "request-card";
+    async function loadServiceRequests() {
+      try {
+        const allRequests = await ReliefApi.get("/api/services/requests");
+        requestList.innerHTML = "";
 
-        card.innerHTML = `
-          <h3>${req.service}</h3>
-          <p><strong>Name:</strong> ${req.fullName}</p>
-          <p><strong>Email:</strong> ${req.email}</p>
-          <p><strong>Phone:</strong> ${req.phone}</p>
-          <p><strong>Location:</strong> ${req.location}</p>
-          <p><strong>Details:</strong> ${req.details}</p>
-          <p><em>Status: Queued</em></p>
-        `;
+        if (!allRequests || allRequests.length === 0) {
+          requestList.innerHTML = `<p>No ongoing requests found.</p>`;
+          return;
+        }
 
-        requestList.appendChild(card);
-      });
+        allRequests.slice().reverse().forEach(req => {
+          const card = document.createElement("div");
+          card.className = "request-card";
+
+          card.innerHTML = `
+            <h3>${req.service}</h3>
+            <p><strong>Name:</strong> ${req.fullName}</p>
+            <p><strong>Email:</strong> ${req.email}</p>
+            <p><strong>Phone:</strong> ${req.phone}</p>
+            <p><strong>Location:</strong> ${req.location}</p>
+            <p><strong>Details:</strong> ${req.details}</p>
+            <p><em>Status: ${req.status}</em></p>
+          `;
+
+          requestList.appendChild(card);
+        });
+      } catch (err) {
+        requestList.innerHTML = `<p style="color:red;">Failed to load requests: ${err.message}</p>`;
+      }
     }
+
+    window.addEventListener("DOMContentLoaded", loadServiceRequests);
   </script>
 
 </body>

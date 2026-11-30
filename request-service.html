@@ -95,47 +95,44 @@
     </form>
   </div>
 
+  <script src="api-client.js"></script>
   <script>
     const form = document.getElementById('serviceRequestForm');
     const title = document.getElementById('form-title');
     const submitBtn = document.getElementById('submitBtn');
-    const service = sessionStorage.getItem('selectedService');
+    const service = sessionStorage.getItem('selectedService') || 'Flood Report Assistance';
 
-    if (service) {
-      title.textContent = `Request for ${service}`;
-    }
+    title.textContent = `Request for ${service}`;
 
-    form.addEventListener('submit', function(e) {
+    form.addEventListener('submit', async function(e) {
       e.preventDefault();
-
-      const fullName = document.getElementById('fullName').value;
-      const location = document.getElementById('location').value;
-      const details = document.getElementById('details').value;
 
       const requestData = {
         service,
-        fullName,
-        location,
-        details,
-        timestamp: new Date().toISOString()
+        fullName: document.getElementById('fullName').value.trim(),
+        email: document.getElementById('email').value.trim(),
+        phone: document.getElementById('phone').value.trim(),
+        location: document.getElementById('location').value.trim(),
+        idType: document.getElementById('idType').value,
+        idNumber: document.getElementById('idNumber').value.trim(),
+        dob: document.getElementById('dob').value,
+        details: document.getElementById('details').value.trim()
       };
 
-      let allRequests = JSON.parse(localStorage.getItem('submittedRequests') || '[]');
-      allRequests.push(requestData);
-      localStorage.setItem('submittedRequests', JSON.stringify(allRequests));
+      try {
+        submitBtn.disabled = true;
+        await ReliefApi.post('/api/services/requests', requestData);
+        submitBtn.textContent = 'Request Sent';
+        submitBtn.classList.add('submitted');
 
-      let queue = JSON.parse(localStorage.getItem('serviceQueue') || '{}');
-      queue[service] = queue[service] ? queue[service] + 1 : 1;
-      localStorage.setItem('serviceQueue', JSON.stringify(queue));
-
-      submitBtn.textContent = 'Request Sent';
-      submitBtn.classList.add('submitted');
-      submitBtn.disabled = true;
-
-      setTimeout(() => {
-        alert('Request Sent');
-        window.location.href = 'services.html';
-      }, 200);
+        setTimeout(() => {
+          alert('Request Sent');
+          window.location.href = 'services.html';
+        }, 200);
+      } catch (err) {
+        submitBtn.disabled = false;
+        alert(`Failed to submit request: ${err.message}`);
+      }
     });
   </script>
 

@@ -92,6 +92,14 @@
       <input type="number" id="amount" name="amount" min="1" required />
       <div class="error-message" id="amount-error">Not enough resources present</div>
 
+      <label for="severity">Urgency / Severity Level:</label>
+      <select id="severity" name="severity" required>
+        <option value="MEDIUM">Medium</option>
+        <option value="LOW">Low</option>
+        <option value="HIGH">High</option>
+        <option value="CRITICAL">Critical</option>
+      </select>
+
       <label for="description">Description of Needs:</label>
       <textarea id="description" name="description" rows="4" required></textarea>
 
@@ -99,51 +107,77 @@
     </form>
   </div>
 
+  <script src="api-client.js"></script>
   <script>
     const form = document.getElementById("resourceRequestForm");
     const amountField = document.getElementById("amount");
     const amountError = document.getElementById("amount-error");
     const formTitle = document.getElementById("form-title");
+    const submitBtn = document.getElementById("submitBtn");
 
-    const selectedResource = sessionStorage.getItem("selectedResource");
-    if (selectedResource) {
-      formTitle.textContent = `${selectedResource} Request`;
+    const selectedResource = sessionStorage.getItem("selectedResource") || "Emergency Shelter";
+    let availableStock = 198;
+
+    formTitle.textContent = `${selectedResource} Request`;
+
+    async function loadResourceStock() {
+      try {
+        const matches = await ReliefApi.get(`/api/resources/search?query=${encodeURIComponent(selectedResource)}`);
+        if (Array.isArray(matches) && matches.length > 0) {
+          availableStock = matches[0].availableQuantity;
+          formTitle.textContent = `${matches[0].name} Request (${availableStock} ${matches[0].unit} available)`;
+        }
+      } catch (err) {
+        console.warn("Using default stock limit:", err.message);
+      }
     }
 
     amountField.addEventListener("input", () => {
-      if (parseInt(amountField.value, 10) > 198) {
+      if (parseInt(amountField.value, 10) > availableStock) {
+        amountError.textContent = `Not enough resources present (Available: ${availableStock})`;
         amountError.style.display = "block";
       } else {
         amountError.style.display = "none";
       }
     });
 
-    form.addEventListener("submit", function (e) {
+    form.addEventListener("submit", async function (e) {
       e.preventDefault();
 
-      if (parseInt(amountField.value, 10) > 198) {
+      const requestedAmount = parseInt(amountField.value, 10);
+      if (requestedAmount > availableStock) {
+        amountError.textContent = `Not enough resources present (Available: ${availableStock})`;
         amountError.style.display = "block";
         return;
       }
 
-      const request = {
-        name: document.getElementById("name").value,
+      const payload = {
+        name: document.getElementById("name").value.trim(),
         govtId: document.getElementById("govtId").value,
-        idNumber: document.getElementById("idNumber").value,
+        idNumber: document.getElementById("idNumber").value.trim(),
         date: document.getElementById("date").value,
-        location: document.getElementById("location").value,
-        amount: document.getElementById("amount").value,
-        description: document.getElementById("description").value,
-        resource: selectedResource || "Resource"
+        location: document.getElementById("location").value.trim(),
+        amount: requestedAmount,
+        description: document.getElementById("description").value.trim(),
+        resource: selectedResource,
+        severity: document.getElementById("severity").value
       };
 
-      const existing = JSON.parse(localStorage.getItem("resourceRequests") || "[]");
-      existing.push(request);
-      localStorage.setItem("resourceRequests", JSON.stringify(existing));
-
-      alert("Resource request submitted successfully!");
-      window.location.href = "resources.html";
+      try {
+        submitBtn.disabled = true;
+        await ReliefApi.post("/api/allocations/requests", payload);
+        submitBtn.textContent = "Request Submitted";
+        submitBtn.classList.add("submitted");
+        alert("Resource request submitted and queued by priority!");
+        window.location.href = "resource-ongoing.html";
+      } catch (err) {
+        submitBtn.disabled = false;
+        amountError.textContent = err.message;
+        amountError.style.display = "block";
+      }
     });
+
+    window.addEventListener("DOMContentLoaded", loadResourceStock);
   </script>
 
 </body>

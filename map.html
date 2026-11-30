@@ -15,14 +15,63 @@
       height: 100vh;
       width: 100%;
     }
+    .route-panel {
+      position: fixed;
+      top: 15px;
+      right: 15px;
+      z-index: 1000;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 14px 16px;
+      border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      font-family: Arial, sans-serif;
+      width: 280px;
+      font-size: 13px;
+    }
+    .route-panel h4 {
+      margin: 0 0 10px 0;
+      color: #004085;
+    }
+    .route-panel select, .route-panel button {
+      width: 100%;
+      padding: 7px;
+      margin-top: 6px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+      box-sizing: border-box;
+    }
+    .route-panel button {
+      background: #28a745;
+      color: #fff;
+      border: none;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .route-panel button:hover {
+      background: #218838;
+    }
+    #dijkstraSummary {
+      margin-top: 8px;
+      color: #222;
+      line-height: 1.4;
+    }
   </style>
 </head>
 <body>
 
 <div id="map"></div>
+<div class="route-panel">
+  <h4>Dijkstra Relief Route</h4>
+  <select id="fromHub"></select>
+  <select id="toHub"></select>
+  <button onclick="findShortestRoute()">Compute Shortest Path</button>
+  <div id="dijkstraSummary">Loading relief hubs...</div>
+  <div style="margin-top:8px;"><a href="index.html">Back to Home</a></div>
+</div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.min.js"></script>
+<script src="api-client.js"></script>
 <script>
   const map = L.map('map').setView([20.5937, 78.9629], 5);
 
@@ -30,19 +79,15 @@
     attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
 
-  const reliefCenters = [
+  const defaultCenters = [
     { lat: 28.6139, lng: 77.2090, name: 'Delhi Shelter' },
     { lat: 19.0760, lng: 72.8777, name: 'Mumbai Water Supply' },
     { lat: 13.0827, lng: 80.2707, name: 'Chennai Medical Relief' }
   ];
 
-  reliefCenters.forEach(center => {
-    L.marker([center.lat, center.lng])
-      .addTo(map)
-      .bindPopup(`<b>${center.name}</b>`);
-  });
+  let dijkstraPolyline = null;
 
-  L.Routing.control({
+  const routingControl = L.Routing.control({
     waypoints: [
       L.latLng(28.6139, 77.2090),
       L.latLng(19.0760, 72.8777),
@@ -50,6 +95,83 @@
     ],
     routeWhileDragging: false
   }).addTo(map);
+
+  async function initMapData() {
+    try {
+      const [hubs, disasters] = await Promise.all([
+        ReliefApi.get('/api/routes/hubs'),
+        ReliefApi.get('/api/disasters/priority-queue')
+      ]);
+
+      const fromSelect = document.getElementById('fromHub');
+      const toSelect = document.getElementById('toHub');
+
+      hubs.forEach(hub => {
+        L.marker([hub.latitude, hub.longitude])
+          .addTo(map)
+          .bindPopup(`<b>${hub.name}</b><br/>${hub.specialization}`);
+
+        const opt1 = new Option(hub.name, hub.name);
+        const opt2 = new Option(hub.name, hub.name);
+        fromSelect.add(opt1);
+        toSelect.add(opt2);
+      });
+
+      fromSelect.value = 'Delhi';
+      toSelect.value = 'Chennai';
+
+      disasters.forEach(d => {
+        if (d.latitude && d.longitude) {
+          L.circleMarker([d.latitude, d.longitude], {
+            radius: 10,
+            color: '#dc3545',
+            fillColor: '#dc3545',
+            fillOpacity: 0.45
+          }).addTo(map).bindPopup(
+            `<b>${d.name}</b><br/>Severity: ${d.severity} (Urgency: ${d.urgencyScore})<br/>Affected: ${d.affectedPopulation}`
+          );
+        }
+      });
+
+      await findShortestRoute();
+    } catch (err) {
+      defaultCenters.forEach(center => {
+        L.marker([center.lat, center.lng])
+          .addTo(map)
+          .bindPopup(`<b>${center.name}</b>`);
+      });
+      document.getElementById('dijkstraSummary').textContent = 'Offline fallback mode: ' + err.message;
+    }
+  }
+
+  async function findShortestRoute() {
+    const from = document.getElementById('fromHub').value;
+    const to = document.getElementById('toHub').value;
+    const summaryEl = document.getElementById('dijkstraSummary');
+    if (!from || !to) return;
+
+    try {
+      const route = await ReliefApi.get(
+        `/api/routes/shortest?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+      );
+      summaryEl.innerHTML =
+        `<strong>Path:</strong> ${route.path.join(' &rarr; ')}<br/>` +
+        `<strong>Total Distance:</strong> ${route.totalDistance} km`;
+
+      if (dijkstraPolyline) {
+        map.removeLayer(dijkstraPolyline);
+      }
+      if (route.waypoints && route.waypoints.length > 0) {
+        const latLngs = route.waypoints.map(wp => L.latLng(wp.latitude, wp.longitude));
+        dijkstraPolyline = L.polyline(latLngs, { color: '#004085', weight: 5, opacity: 0.85 }).addTo(map);
+        routingControl.setWaypoints(latLngs);
+      }
+    } catch (err) {
+      summaryEl.textContent = err.message;
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', initMapData);
 </script>
 
 </body>

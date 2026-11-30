@@ -386,13 +386,44 @@
     <p>&copy; 2025 Helping Hand | Emergency Assistance India</p>
   </footer>
 
+  <script src="api-client.js"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("mySidebar");
       sidebar.style.width = sidebar.style.width === "250px" ? "0" : "250px";
     }
 
+    async function loadEmergencyContacts() {
+      try {
+        const contacts = await ReliefApi.get("/api/emergency-contacts");
+        if (!Array.isArray(contacts) || contacts.length === 0) return;
+        const section = document.querySelector(".contact-section");
+        if (!section) return;
+        section.innerHTML = "";
+        contacts.forEach(c => {
+          const card = document.createElement("div");
+          card.className = "contact-card";
+          const statusClass = c.available ? "available" : "unavailable";
+          const statusText = c.available ? "Available" : "Unavailable";
+          card.innerHTML = `
+            <div class="contact-info">
+              <div class="contact-title">${c.icon} ${c.title}</div>
+              <div class="contact-number">Contact: ${c.phoneNumber}</div>
+              <div class="contact-status">Status: <span class="status ${statusClass}">${statusText}</span></div>
+            </div>
+            <div class="icon-links">
+              <a href="tel:${c.dialNumber}" title="Call ${c.title}">📞</a>
+            </div>
+          `;
+          section.appendChild(card);
+        });
+      } catch (err) {
+        console.warn("Using embedded emergency contacts:", err.message);
+      }
+    }
+
     window.addEventListener("DOMContentLoaded", function () {
+      loadEmergencyContacts();
       const isLoggedIn = sessionStorage.getItem("sessionLoggedIn") === "true";
       const navUserSlot = document.getElementById("nav-user-slot");
 

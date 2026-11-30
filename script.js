@@ -7,88 +7,104 @@ const summaryOutput = document.getElementById("summaryOutput");
 const downloadBtn = document.getElementById("downloadBtn");
 const undoBtn = document.getElementById("undoBtn");
 
-form.addEventListener("submit", function (e) {
-  e.preventDefault();
+const isHttpOrigin =
+  window.location.protocol === "http:" || window.location.protocol === "https:";
+const isLiveServer = ["5500", "5501", "5173", "3000"].includes(window.location.port);
+const apiBase = isHttpOrigin && !isLiveServer ? "" : "http://localhost:8080";
 
-  const disasterType = document.getElementById("disasterType").value;
-  const location = document.getElementById("location").value.trim();
-  const victims = parseInt(document.getElementById("victims").value);
-  const resources = parseInt(document.getElementById("resources").value);
+if (form) {
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
 
-  messageBox.style.display = "none";
-  summaryOutput.innerHTML = "";
-  output.textContent = "";
-  downloadBtn.style.display = "none";
+    const disasterType = document.getElementById("disasterType").value;
+    const location = document.getElementById("location").value.trim();
+    const victims = parseInt(document.getElementById("victims").value, 10);
+    const resources = parseInt(document.getElementById("resources").value, 10);
 
-  if (!disasterType || !location || isNaN(victims) || isNaN(resources)) {
-    showMessage("Please fill all fields correctly.", "error");
-    return;
-  }
-  if (victims <= 0) {
-    showMessage("Number of victims must be greater than zero.", "error");
-    return;
-  }
+    messageBox.style.display = "none";
+    summaryOutput.innerHTML = "";
+    output.textContent = "";
+    downloadBtn.style.display = "none";
 
-  const allocated = Math.floor(resources / victims);
-  const remainder = resources % victims;
+    if (!disasterType || !location || isNaN(victims) || isNaN(resources)) {
+      showMessage("Please fill all fields correctly.", "error");
+      return;
+    }
+    if (victims <= 0) {
+      showMessage("Number of victims must be greater than zero.", "error");
+      return;
+    }
 
-  const summary = `<strong>Disaster:</strong> ${disasterType}<br>
-                   <strong>Location:</strong> ${location}<br>
-                   <strong>Each victim receives:</strong> ${allocated} units<br>
-                   <strong>Leftover resources:</strong> ${remainder}`;
-  summaryOutput.innerHTML = summary;
+    let allocated = Math.floor(resources / victims);
+    let remainder = resources % victims;
 
-  const cppCode = `// C++ Resource Allocation Result
+    try {
+      const response = await fetch(`${apiBase}/api/allocations/calculate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disasterType, location, victims, resources })
+      });
+      if (response.ok) {
+        const result = await response.json();
+        allocated = result.allocatedPerVictim;
+        remainder = result.leftoverResources;
+      }
+    } catch (err) {
+      console.warn("Backend allocation calculation unavailable, using local fallback:", err.message);
+    }
 
-#include <iostream>
-using namespace std;
+    const summary = `<strong>Disaster:</strong> ${disasterType}<br>
+                     <strong>Location:</strong> ${location}<br>
+                     <strong>Each victim receives:</strong> ${allocated} units<br>
+                     <strong>Leftover resources:</strong> ${remainder}`;
+    summaryOutput.innerHTML = summary;
 
-int main() {
-    string disasterType = "${disasterType}";
-    string location = "${location}";
-    int victims = ${victims};
-    int resources = ${resources};
-    int allocated = resources / victims;
-    int leftover = resources % victims;
+    const javaCode = `// Java 21 Spring Boot Resource Allocation Result
+public record AllocationSummary(String disasterType, String location, int victims, int resources) {
+    public int allocatedPerVictim() { return resources / victims; }
+    public int leftover() { return resources % victims; }
+}
+// Result: ${disasterType} @ ${location} -> ${allocated} units/victim, ${remainder} leftover`;
 
-    cout << "Disaster: " << disasterType << endl;
-    cout << "Location: " << location << endl;
-    cout << "Each victim receives: " << allocated << " units" << endl;
-    cout << "Leftover resources: " << leftover << endl;
+    output.textContent = javaCode;
+    downloadBtn.style.display = "block";
 
-    return 0;
-}`;
+    allocationHistory.push({ disasterType, location, victims, resources });
 
-  output.textContent = cppCode;
-  downloadBtn.style.display = "block";
+    downloadBtn.onclick = () => {
+      const blob = new Blob([javaCode], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `resource_allocation_${location}.java`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+  });
+}
 
-  allocationHistory.push({ disasterType, location, victims, resources });
-
-  downloadBtn.onclick = () => {
-    const blob = new Blob([cppCode], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `resource_allocation_${location}.cpp`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-});
-
-undoBtn.addEventListener("click", () => {
-  if (allocationHistory.length > 0) {
-    const last = allocationHistory.pop();
-    document.getElementById("disasterType").value = last.disasterType;
-    document.getElementById("location").value = last.location;
-    document.getElementById("victims").value = last.victims;
-    document.getElementById("resources").value = last.resources;
-    showMessage("Last allocation restored.", "success");
-  } else {
-    showMessage("No previous allocations to undo.", "error");
-  }
-});
+if (undoBtn) {
+  undoBtn.addEventListener("click", async () => {
+    try {
+      await fetch(`${apiBase}/api/allocations/undo`, { method: "POST" });
+    } catch (err) {
+      console.warn("Backend undo unavailable:", err.message);
+    }
+    if (allocationHistory.length > 0) {
+      const last = allocationHistory.pop();
+      document.getElementById("disasterType").value = last.disasterType;
+      document.getElementById("location").value = last.location;
+      document.getElementById("victims").value = last.victims;
+      document.getElementById("resources").value = last.resources;
+      showMessage("Last allocation restored.", "success");
+    } else {
+      showMessage("No previous allocations to undo.", "error");
+    }
+  });
+}
 
 function showMessage(text, type) {
+  if (!messageBox) return;
   messageBox.textContent = text;
   messageBox.className = type;
   messageBox.style.display = "block";
@@ -119,6 +135,7 @@ function addVictim() {
 
 function renderVictims() {
   const ul = document.getElementById("victimList");
+  if (!ul) return;
   ul.innerHTML = "";
   let temp = head;
   while (temp) {
@@ -132,12 +149,13 @@ function renderVictims() {
 const treeData = {
   name: "India",
   children: [
-    { name: "Maharashtra", children: [ { name: "Mumbai" }, { name: "Pune" } ] },
-    { name: "Gujarat", children: [ { name: "Ahmedabad" }, { name: "Surat" } ] }
+    { name: "Maharashtra", children: [{ name: "Mumbai" }, { name: "Pune" }] },
+    { name: "Gujarat", children: [{ name: "Ahmedabad" }, { name: "Surat" }] }
   ]
 };
 
 function renderTree(node, container) {
+  if (!container) return;
   const el = document.createElement("div");
   el.textContent = node.name;
   container.appendChild(el);
@@ -150,7 +168,10 @@ function renderTree(node, container) {
 }
 
 window.onload = function () {
-  renderTree(treeData, document.getElementById("treeContainer"));
+  const treeContainer = document.getElementById("treeContainer");
+  if (treeContainer) {
+    renderTree(treeData, treeContainer);
+  }
 };
 
 const graph = {
@@ -162,53 +183,36 @@ const graph = {
   F: {}
 };
 
-function dijkstra(start, end) {
-  const distances = {};
-  const visited = {};
-  const queue = [];
-
-  for (let node in graph) {
-    distances[node] = Infinity;
-  }
-  distances[start] = 0;
-  queue.push({ node: start, dist: 0 });
-
-  while (queue.length) {
-    queue.sort((a, b) => a.dist - b.dist);
-    const { node } = queue.shift();
-    visited[node] = true;
-
-    for (let neighbor in graph[node]) {
-      if (!visited[neighbor]) {
-        const newDist = distances[node] + graph[node][neighbor];
-        if (newDist < distances[neighbor]) {
-          distances[neighbor] = newDist;
-          queue.push({ node: neighbor, dist: newDist });
-        }
-      }
+async function visualizeGraph() {
+  const resultEl = document.getElementById("graphResult");
+  if (!resultEl) return;
+  try {
+    const response = await fetch(`${apiBase}/api/routes/shortest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from: "A", to: "F", customGraph: graph })
+    });
+    if (response.ok) {
+      const data = await response.json();
+      resultEl.textContent = `Shortest path from A to F: ${data.totalDistance} (${data.path.join(" -> ")})`;
+      return;
     }
+  } catch (err) {
+    console.warn("Backend Dijkstra unavailable:", err.message);
   }
-
-  return distances[end];
-}
-
-function visualizeGraph() {
-  const result = dijkstra("A", "F");
-  document.getElementById("graphResult").textContent =
-    result < Infinity ? `Shortest path from A to F: ${result}` : "No path found.";
+  resultEl.textContent = "Unable to compute route.";
 }
 
 function toggleSidebar() {
   const sidebar = document.getElementById("mySidebar");
-  if (sidebar.style.width === "250px") {
-    sidebar.style.width = "0";
-  } else {
-    sidebar.style.width = "250px";
-  }
+  if (!sidebar) return;
+  sidebar.style.width = sidebar.style.width === "250px" ? "0" : "250px";
 }
 
 window.addEventListener("DOMContentLoaded", function () {
-  const isLoggedIn = localStorage.getItem("loggedIn") === "true";
+  const isLoggedIn =
+    sessionStorage.getItem("sessionLoggedIn") === "true" ||
+    localStorage.getItem("loggedIn") === "true";
   const navUserSlot = document.getElementById("nav-user-slot");
   if (isLoggedIn && navUserSlot) {
     navUserSlot.innerHTML = `

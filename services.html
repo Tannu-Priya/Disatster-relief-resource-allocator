@@ -181,48 +181,12 @@
     <p>&copy; 2025 Helping Hand | All rights reserved</p>
   </footer>
 
+  <script src="api-client.js"></script>
   <script>
-    const baseCounts = {
-      'Flood Report Assistance': 54,
-      'Fire Rescue': 39,
-      'Wildlife Protection': 24,
-      'Hazard Alert': 0
-    };
-
-    const services = [
-      {
-        name: '🌊 Flood Report Assistance',
-        desc: 'Access flood monitoring updates, evacuation support, and post-flood rehabilitation resources.',
-        status: 'Active'
-      },
-      {
-        name: '🔥 Fire Rescue',
-        desc: 'Emergency fire services, safety tips, and firefighting station info.',
-        status: 'Active'
-      },
-      {
-        name: '🦓 Wildlife Protection',
-        desc: 'Manage wildlife emergencies and human-animal conflict safely and swiftly.',
-        status: 'Inactive'
-      },
-      {
-        name: '⚠️ Hazard Alert',
-        desc: 'Receive timely alerts for chemical, environmental, and structural hazards.',
-        status: 'Active'
-      }
-    ];
-
-    const allRequests = JSON.parse(localStorage.getItem('submittedRequests') || '[]');
-    const requestQueues = {};
-    allRequests.forEach(req => {
-      if (!requestQueues[req.service]) requestQueues[req.service] = [];
-      requestQueues[req.service].push(req);
-    });
-
     const section = document.getElementById("services");
 
     function handleRequest(serviceName, status) {
-      if (status === 'Inactive') {
+      if (status && status.toUpperCase() === 'INACTIVE') {
         alert('Sorry, this service is currently unavailable.');
         return;
       }
@@ -230,41 +194,53 @@
       window.location.href = "request-service.html";
     }
 
-    services.forEach(service => {
-      const base = baseCounts[service.name] || 0;
-      const queue = requestQueues[service.name] || [];
-      const count = base + queue.length;
-      const first = queue[0];
+    function renderServices(services) {
+      section.innerHTML = "";
+      services.forEach(service => {
+        const statusLabel = service.status === 'ACTIVE' ? 'Active' : (service.status === 'INACTIVE' ? 'Inactive' : service.status);
+        const first = service.nextInQueue;
+        const safeName = service.name.replace(/'/g, "\\'");
 
-      const card = document.createElement("div");
-      card.className = "service-card";
-      card.innerHTML = `
-        <div class="service-content">
-          <div class="service-title">${service.name}</div>
-          <div class="service-desc">${service.desc}</div>
-          <div class="service-status">Status: <span class="${service.status.toLowerCase()}">${service.status}</span></div>
-          <div class="service-requests">Requests: ${count}</div>
-        </div>
-        <button class="request-btn" onclick="handleRequest('${service.name}', '${service.status}')">Request Service</button>
-      `;
-
-      const info = document.createElement('div');
-      info.style.marginTop = '10px';
-      info.style.fontSize = '0.9rem';
-      if (first) {
-        info.innerHTML = `
-          <strong>Next in Queue:</strong><br/>
-          Name: ${first.fullName} <br/>
-          Location: ${first.location} <br/>
-          Request: ${first.details.slice(0, 60)}...
+        const card = document.createElement("div");
+        card.className = "service-card";
+        card.innerHTML = `
+          <div class="service-content">
+            <div class="service-title">${service.name}</div>
+            <div class="service-desc">${service.description}</div>
+            <div class="service-status">Status: <span class="${statusLabel.toLowerCase()}">${statusLabel}</span></div>
+            <div class="service-requests">Requests: ${service.totalRequests}</div>
+          </div>
+          <button class="request-btn" onclick="handleRequest('${safeName}', '${statusLabel}')">Request Service</button>
         `;
-      } else {
-        info.innerHTML = `<a href='ongoing-requests.html' class='ongoing-btn'>View Ongoing Requests</a>`;
-      }
-      card.appendChild(info);
 
-      section.appendChild(card);
-    });
+        const info = document.createElement('div');
+        info.style.marginTop = '10px';
+        info.style.fontSize = '0.9rem';
+        if (first) {
+          info.innerHTML = `
+            <strong>Next in Queue:</strong><br/>
+            Name: ${first.fullName} <br/>
+            Location: ${first.location} <br/>
+            Request: ${first.details.slice(0, 60)}...
+          `;
+        } else {
+          info.innerHTML = `<a href='ongoing-requests.html' class='ongoing-btn'>View Ongoing Requests</a>`;
+        }
+        card.appendChild(info);
+        section.appendChild(card);
+      });
+    }
+
+    async function loadServices() {
+      try {
+        const services = await ReliefApi.get('/api/services');
+        renderServices(services);
+      } catch (err) {
+        section.innerHTML = `<p style="text-align:center;color:red;">Unable to load services from backend: ${err.message}</p>`;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadServices);
   </script>
 </body>
 </html>
